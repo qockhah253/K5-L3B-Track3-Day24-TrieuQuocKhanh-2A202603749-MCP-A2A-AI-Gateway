@@ -1,6 +1,6 @@
 # Báo cáo Day 24 · Track 3 · Triệu Quốc Khánh · 2A202603749
 
-Fork: https://github.com/qockhah253/-K5-L3B-Track3-Day24-TrieuQuocKhanh-2A202603749-MCP-A2A-AI-Gateway
+Fork: https://github.com/qockhah253/K5-L3B-Track3-Day24-TrieuQuocKhanh-2A202603749-MCP-A2A-AI-Gateway
 
 ## 0. Dự đoán (viết và commit TRƯỚC khi chạy thí nghiệm)
 
