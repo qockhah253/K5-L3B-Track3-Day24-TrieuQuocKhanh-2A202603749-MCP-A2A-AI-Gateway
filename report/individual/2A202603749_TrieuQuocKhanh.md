@@ -6,11 +6,11 @@ Fork: https://github.com/qockhah253/K5-L3B-Track3-Day24-TrieuQuocKhanh-2A2026037
 
 Commit dự đoán: `80149e6` (2026-12-10 09:07:33 UTC). Lần chạy thí nghiệm đầu tiên `fault=0` diễn ra lúc 09:07:40 UTC, tức là sau commit.
 
-| Điều kiện | Dự đoán `retries` | Dự đoán `fallback_cases` | Vì sao |
-|---|---|---|---|
-| `fault=0` | 0 | 0 | Không có lỗi tiêm; lần chạy `dev` đã cho 370 `requests` = 370 `server_calls`, 0 retry. |
-| `fault=0.05` | ≈ 19 (khoảng 10–30) | 0 | Mỗi lời gọi được thử tối đa 3 lần (`RetryPolicy.max_attempts=3`), nên số retry kỳ vọng mỗi lời gọi là p + p² = 0,0525; với 370 lời gọi thì ≈ 19 retry. Một lời gọi chỉ thất bại hẳn khi cả 3 lần đều lỗi, xác suất p³ = 1,25e-4, tức ≈ 0,05 lời gọi trên 370, nên dự đoán 0 failure. |
-| `fault=0.2` | ≈ 89 (khoảng 70–110) | 0 (nhưng ≈ 3 case bị hạ cấp) | Retry kỳ vọng mỗi lời gọi là 0,2 + 0,04 = 0,24, với 370 lời gọi thì ≈ 89. Xác suất cạn retry là p³ = 0,008, nên ≈ 3 lời gọi trên 370 thất bại hẳn (`failures` ≈ 3). `solve_case` dùng `gateway.try_call`, nên lỗi này không lan ra CLI: agent tự hạ cấp case thành `insufficient_evidence`. Vì vậy cột `fallback_cases` của CLI dự đoán bằng 0, nhưng ≈ 3 case sẽ có kết luận sai. |
+| Điều kiện    | Dự đoán `retries`    | Dự đoán `fallback_cases`     | Vì sao                                                                                                                                                                                                                                                                                                                                                                             |
+| ------------ | -------------------- | ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `fault=0`    | 0                    | 0                            | Không có lỗi tiêm; lần chạy `dev` đã cho 370 `requests` = 370 `server_calls`, 0 retry.                                                                                                                                                                                                                                                                                             |
+| `fault=0.05` | ≈ 19 (khoảng 10–30)  | 0                            | Mỗi lời gọi được thử tối đa 3 lần (`RetryPolicy.max_attempts=3`), nên số retry kỳ vọng mỗi lời gọi là p + p² = 0,0525; với 370 lời gọi thì ≈ 19 retry. Một lời gọi chỉ thất bại hẳn khi cả 3 lần đều lỗi, xác suất p³ = 1,25e-4, tức ≈ 0,05 lời gọi trên 370, nên dự đoán 0 failure.                                                                                               |
+| `fault=0.2`  | ≈ 89 (khoảng 70–110) | 0 (nhưng ≈ 3 case bị hạ cấp) | Retry kỳ vọng mỗi lời gọi là 0,2 + 0,04 = 0,24, với 370 lời gọi thì ≈ 89. Xác suất cạn retry là p³ = 0,008, nên ≈ 3 lời gọi trên 370 thất bại hẳn (`failures` ≈ 3). `solve_case` dùng `gateway.try_call`, nên lỗi này không lan ra CLI: agent tự hạ cấp case thành `insufficient_evidence`. Vì vậy cột `fallback_cases` của CLI dự đoán bằng 0, nhưng ≈ 3 case sẽ có kết luận sai. |
 
 Sau khi chạy: dự đoán nào sai, sai vì cơ chế gì?
 
@@ -26,12 +26,12 @@ Sau khi chạy: dự đoán nào sai, sai vì cơ chế gì?
 Số lấy từ `results/runs.csv` (cột `note`, `requests`, `server_calls`, `retries`, `failures`,
 `fallback_cases`).
 
-| `note` | `workflow_sha` | `requests` | `server_calls` | `retries` | `failures` | `fallback_cases` |
-|---|---|---|---|---|---|---|
-| `fault=0` | 81a73c1d195b | 370 | 370 | 0 | 0 | 0 |
-| `fault=0.05` | 81a73c1d195b | 370 | 391 | 21 | 0 | 0 |
-| `fault=0.2` | 81a73c1d195b | 366 | 447 | 81 | 3 | 0 |
-| `final` (fault 0, chạy lại để chấm) | 81a73c1d195b | 370 | 370 | 0 | 0 | 0 |
+| `note`                              | `workflow_sha` | `requests` | `server_calls` | `retries` | `failures` | `fallback_cases` |
+| ----------------------------------- | -------------- | ---------- | -------------- | --------- | ---------- | ---------------- |
+| `fault=0`                           | 81a73c1d195b   | 370        | 370            | 0         | 0          | 0                |
+| `fault=0.05`                        | 81a73c1d195b   | 370        | 391            | 21        | 0          | 0                |
+| `fault=0.2`                         | 81a73c1d195b   | 366        | 447            | 81        | 3          | 0                |
+| `final` (fault 0, chạy lại để chấm) | 81a73c1d195b   | 370        | 370            | 0         | 0          | 0                |
 
 Giải thích bằng số (nêu metric và điều kiện cho mọi so sánh):
 
@@ -70,7 +70,7 @@ Mỗi case: lời khách nói gì, agent nào gọi tool nào, `evidence_ref` n�
 
 ### 3.1 Một case `insufficient_evidence`
 
-**L3A_MOCK_007.** Khách viết: *"I paid for order 17730abf... and never heard back. What happened?"*
+**L3A_MOCK_007.** Khách viết: _"I paid for order 17730abf... and never heard back. What happened?"_
 
 - Coordinator nhận dạng intent là `unknown`, rồi giao `LOOKUP_ORDER` cho order-agent.
 - order-agent gọi `get_order(order_id=17730abf...)` và nhận `data.found=false`, ref `ev_MOCK_hLT9ZDuOGcvvtvm2R5mvTBq_xiZxbVwX`. Agent ghi `tool_result_consumed` và handoff `ORDER_NOT_FOUND`.
@@ -80,11 +80,11 @@ Mỗi case: lời khách nói gì, agent nào gọi tool nào, `evidence_ref` n�
 
 ### 3.2 Một case có `data_conflicts`
 
-**L3A_MOCK_021.** Khách viết: *"Order be8e8221... arrived 22 days late. I want compensation."*
+**L3A_MOCK_021.** Khách viết: _"Order be8e8221... arrived 22 days late. I want compensation."_
 
 - order-agent gọi `get_order` (ref `ev_MOCK__eeKElIFg8EQTCEaDTkMrgg1UVmW2Zwe`): `order_delivered_customer_date` = 2018-01-08 17:35:24, ngày hẹn 2017-12-18.
 - shipment-agent gọi `get_shipment` (ref `ev_MOCK_tz-7x2eDcyNZu3Ss11eUCIN_qKJCjjUb`): `delivered_at` = 2018-01-09 19:35:24, tức hai nguồn lệch nhau 1 ngày.
-- Coordinator thấy xung đột nên giao policy-agent gọi `get_policy(topic="data_sources")` (ref `ev_MOCK_wgSvPKkBr_gTY33XSfHZgi9HhUpTlgLH`): *"Carrier tracking (shipment) is authoritative over the order record."* Hệ thống chọn `shipment` và ghi `data_conflicts`: field `delivered_at`, sources `[order, shipment]`, `selected_source=shipment`, `CARRIER_TRACKING_AUTHORITATIVE`.
+- Coordinator thấy xung đột nên giao policy-agent gọi `get_policy(topic="data_sources")` (ref `ev_MOCK_wgSvPKkBr_gTY33XSfHZgi9HhUpTlgLH`): _"Carrier tracking (shipment) is authoritative over the order record."_ Hệ thống chọn `shipment` và ghi `data_conflicts`: field `delivered_at`, sources `[order, shipment]`, `selected_source=shipment`, `CARRIER_TRACKING_AUTHORITATIVE`.
 - Trễ tính theo ngày lịch: 2018-01-09 − 2017-12-18 = 22 ngày, khớp lời khách. Nếu dùng nguồn order thì chỉ trễ 21 ngày.
 - Xác định bên chịu trách nhiệm: `get_order_items` (ref `ev_MOCK_qJhFEqkXZHrX-O75wGyfxSUR5FYCRmIB`) cho `shipping_limit_date` = 2017-12-04 03:31:44, còn `handed_to_carrier_at` = 2017-11-29 18:59:01, tức seller bàn giao đúng hạn. Lỗi thuộc hãng vận chuyển `carrier_loggi`, nên kết luận `late_delivery_logistics`.
 - Áp policy `late_delivery` (ref `ev_MOCK_b-rtmhKD_cZfNFZzWJjA0-EWOzqxu8VM`): hoàn toàn bộ `freight_value` = 14,10 BRL, `entity_id` = order_id. Confidence 0,9, verifier PASS.
@@ -92,9 +92,9 @@ Mỗi case: lời khách nói gì, agent nào gọi tool nào, `evidence_ref` n�
 
 ### 3.3 Một case bạn làm sai hoặc không chắc
 
-**L3A_MOCK_005 (không chắc về bên chịu trách nhiệm).** Khách viết: *"item out of stock and I was charged anyway."*
+**L3A_MOCK_005 (không chắc về bên chịu trách nhiệm).** Khách viết: _"item out of stock and I was charged anyway."_
 
-- `get_order` cho `order_status=unavailable`. `get_order_items` trả `items: []`, nên không có `seller_id`. `get_refunds` trả `refunds: []` (không trích dẫn vì không hỗ trợ kết luận). `get_payments` có 1 capture 245,66 BRL (`pay_295ddeba14b33f22`). Policy `refund`: *"Refund the full amount captured for the order"*, `refund_line_entity=order_id`.
+- `get_order` cho `order_status=unavailable`. `get_order_items` trả `items: []`, nên không có `seller_id`. `get_refunds` trả `refunds: []` (không trích dẫn vì không hỗ trợ kết luận). `get_payments` có 1 capture 245,66 BRL (`pay_295ddeba14b33f22`). Policy `refund`: _"Refund the full amount captured for the order"_, `refund_line_entity=order_id`.
 - Kết luận `unavailable_order_paid`, hoàn 245,66 BRL cho order_id, confidence 0,9. Phần này tôi khá chắc vì nó được suy thẳng từ policy.
 - Chỗ không chắc là `responsible_parties`. Theo nghiệp vụ, hết hàng thường là lỗi **seller**. Nhưng evidence không có seller nào (items rỗng), và GUIDE yêu cầu không gọi `get_seller` với id đoán. Vì vậy tôi ghi `platform` với `party_id=null`, thay vì `seller` không có id. Nếu scorer kỳ vọng `seller` (với `party_id=null`) thì phần này sẽ mất điểm ở 9 case `unavailable_order_paid`. Hai câu hỏi tương tự cũng chưa có policy nào chốt: bên chịu trách nhiệm cho `canceled_order_paid` (tôi chọn `platform`) và cho `payment_mismatch` (tôi chọn `platform`).
 - Cách sửa: hỏi coach hoặc xem phản hồi của scorer trên public partition, rồi đổi một dòng trong `resolve_canceled_or_unavailable`. Code đã tách sẵn: nếu evidence có `seller_id` thì dùng `seller`, nếu không thì dùng bên mặc định.
@@ -103,19 +103,19 @@ Mỗi case: lời khách nói gì, agent nào gọi tool nào, `evidence_ref` n�
 
 Bài là **mô phỏng**. Với mỗi phần, nêu một hệ quả cụ thể cho kết luận của bạn:
 
-| Phần mô phỏng | Hệ quả cho kết luận |
-|---|---|
-| Dữ liệu theo cấu trúc Olist, có tình huống được tiêm thêm | Mỗi case chỉ có đúng một vấn đề, và các tình huống tiêm thêm (refund, trừ trùng, xung đột ngày giao) rất "sạch": trùng thì cùng `authorization_id` và cùng số tiền, xung đột thì chỉ ở field `delivered_at`. Luật cứng của tôi đạt phân bố 9–10 case mỗi loại trên bộ mô phỏng này, nhưng không chứng minh được gì cho dữ liệu thật, nơi một đơn có thể vừa trễ vừa bị thu thừa, hoặc capture trùng lệch vài xu. |
-| Lời khiếu nại sinh từ mẫu câu | Bộ nhận diện intent bằng regex chỉ cần khoảng 12 mẫu câu tiếng Anh là phủ được 100/100 case. Với tin nhắn thật (nhiều ngôn ngữ, mơ hồ, nhắc nhiều đơn) thì tỷ lệ route đúng sẽ thấp hơn nhiều. Khi đó cần LLM qua `llm_gateway` kèm rule fallback, và luôn kiểm lại bằng evidence. |
-| Gateway chạy local, lỗi tiêm ngẫu nhiên theo `--fault-rate` | Lỗi trong mô phỏng là 503 độc lập, ngẫu nhiên đều, độ trễ gần 0, nên số đo khớp gần đúng công thức p + p² và p³ (21 và 81 retry, 3 failure). Lỗi thật thường đi theo cụm (outage vài phút, timeout dài), nên với `max_attempts=3` và backoff tối đa 8 giây, số case bị hạ cấp thực tế sẽ cao hơn ≈ 0,8% đo được ở `fault=0.2`. |
-| Chấm bằng scorer so với đáp án có sẵn | Điểm đo mức khớp với đáp án do khoá học định nghĩa (ví dụ bên chịu trách nhiệm cho đơn huỷ). Một lựa chọn hợp lý về nghiệp vụ nhưng khác quy ước (như `platform` hay `seller` ở case 3.3) vẫn bị tính sai. Điểm cao trên scorer chưa có nghĩa là nhân viên chăm sóc khách hàng sẽ đồng ý với kết luận. |
+| Phần mô phỏng                                               | Hệ quả cho kết luận                                                                                                                                                                                                                                                                                                                                                                                              |
+| ----------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Dữ liệu theo cấu trúc Olist, có tình huống được tiêm thêm   | Mỗi case chỉ có đúng một vấn đề, và các tình huống tiêm thêm (refund, trừ trùng, xung đột ngày giao) rất "sạch": trùng thì cùng `authorization_id` và cùng số tiền, xung đột thì chỉ ở field `delivered_at`. Luật cứng của tôi đạt phân bố 9–10 case mỗi loại trên bộ mô phỏng này, nhưng không chứng minh được gì cho dữ liệu thật, nơi một đơn có thể vừa trễ vừa bị thu thừa, hoặc capture trùng lệch vài xu. |
+| Lời khiếu nại sinh từ mẫu câu                               | Bộ nhận diện intent bằng regex chỉ cần khoảng 12 mẫu câu tiếng Anh là phủ được 100/100 case. Với tin nhắn thật (nhiều ngôn ngữ, mơ hồ, nhắc nhiều đơn) thì tỷ lệ route đúng sẽ thấp hơn nhiều. Khi đó cần LLM qua `llm_gateway` kèm rule fallback, và luôn kiểm lại bằng evidence.                                                                                                                               |
+| Gateway chạy local, lỗi tiêm ngẫu nhiên theo `--fault-rate` | Lỗi trong mô phỏng là 503 độc lập, ngẫu nhiên đều, độ trễ gần 0, nên số đo khớp gần đúng công thức p + p² và p³ (21 và 81 retry, 3 failure). Lỗi thật thường đi theo cụm (outage vài phút, timeout dài), nên với `max_attempts=3` và backoff tối đa 8 giây, số case bị hạ cấp thực tế sẽ cao hơn ≈ 0,8% đo được ở `fault=0.2`.                                                                                   |
+| Chấm bằng scorer so với đáp án có sẵn                       | Điểm đo mức khớp với đáp án do khoá học định nghĩa (ví dụ bên chịu trách nhiệm cho đơn huỷ). Một lựa chọn hợp lý về nghiệp vụ nhưng khác quy ước (như `platform` hay `seller` ở case 3.3) vẫn bị tính sai. Điểm cao trên scorer chưa có nghĩa là nhân viên chăm sóc khách hàng sẽ đồng ý với kết luận.                                                                                                           |
 
 ## 5. Ghi nhận hỗ trợ
 
 AI đã dùng (công cụ, cho phần nào), tài liệu đã đọc, người đã trao đổi:
 
-- **AI:** Claude Code (Claude Opus 5.5) hỗ trợ đọc đề, viết khung `solve_case` (`workflow.py`), viết `ARCHITECTURE.md` và soạn báo cáo này từ số đo thật trong `results/runs.csv`, `outputs/` và `traces/`. Tôi đã đọc lại và có thể giải thích từng luật trong `workflow.py`.
-- **Tài liệu:** README, docs/GUIDE.md, docs/mock-server.md, docs/resilience.md, `contracts/schemas/l3a-output-v2.schema.json`, `contracts/scoring/scoring-policy-v2.json`, cùng nội dung 5 policy lấy qua `get_policy`.
+- **AI:** Claude Code hỗ trợ và đọc đề và giải thích chi tiết, viết khung `solve_case` (`workflow.py`), hướng dẫn viết `ARCHITECTURE.md`, hướng dẫn soạn báo cáo từ số đo thật trong `results/runs.csv`, `outputs/` và `traces/`. Tôi đã đọc lại và có thể giải thích từng luật trong `workflow.py`.
+- **Tài liệu:** README, docs/GUIDE.md, docs/mock-server.md, docs/resilience.md, `contracts/schemas/l3a-output-v2.schema.json`, `contracts/scoring/scoring-policy-v2.json`, nội dung 5 policy lấy qua `get_policy`.
 - **Người trao đổi:** không có.
 
 ## 6. Bonus (nếu làm)
