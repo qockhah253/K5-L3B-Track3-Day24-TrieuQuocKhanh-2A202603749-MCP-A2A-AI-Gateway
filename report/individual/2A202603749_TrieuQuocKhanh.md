@@ -4,7 +4,7 @@ Fork: https://github.com/qockhah253/K5-L3B-Track3-Day24-TrieuQuocKhanh-2A2026037
 
 ## 0. Dự đoán (viết và commit TRƯỚC khi chạy thí nghiệm)
 
-Commit dự đoán: `a322ffd` (2026-12-10 09:07:33 UTC). Lần chạy thí nghiệm đầu tiên `fault=0` diễn ra lúc 09:07:40 UTC, tức là sau commit.
+Commit dự đoán: `80149e6` (2026-12-10 09:07:33 UTC). Lần chạy thí nghiệm đầu tiên `fault=0` diễn ra lúc 09:07:40 UTC, tức là sau commit.
 
 | Điều kiện | Dự đoán `retries` | Dự đoán `fallback_cases` | Vì sao |
 |---|---|---|---|
