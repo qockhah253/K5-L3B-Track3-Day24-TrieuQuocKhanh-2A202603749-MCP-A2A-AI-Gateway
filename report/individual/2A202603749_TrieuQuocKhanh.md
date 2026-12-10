@@ -120,4 +120,24 @@ AI đã dùng (công cụ, cho phần nào), tài liệu đã đọc, người �
 
 ## 6. Bonus (nếu làm)
 
-Không làm bài nâng cao.
+Làm cả hai bài, code ở `advanced/`, hướng dẫn chạy ở [advanced/README.md](../../advanced/README.md). Lệnh `pytest -q advanced/tests` chạy 19 test, tất cả đều pass.
+
+**Bài 1 · MCP Apps (`advanced/case_review/`).** Server `case-review` có:
+
+- `review_case`, gắn UI `ui://case-review/review.html`;
+- `flag_case`, chỉ cho UI gọi (`visibility=["app"]`), idempotent, ghi vào `review/flags.jsonl`;
+- `list_cases` và `list_flagged`.
+
+Server chỉ đọc `outputs/` và `traces/`. `case_id` được kiểm bằng `CASE_ID_PATTERN` để chặn path traversal. 12 test chạy in-process bằng `mcp.Client`. Demo dùng một host tối giản tự viết (`host.py`) thay cho basic-host: duyệt L3A_MOCK_007, 005 và 021, rồi flag 021.
+
+![MCP Apps](../../advanced/screenshots/mcp-apps-review-flag.jpg)
+
+**Bài 2 · AG-UI (`advanced/agui/`).** `solve_case` được giữ nguyên, chỉ bọc gateway và trace writer bằng `ObservingGateway` và `ObservingTrace`. Server stream SSE gồm:
+
+- `TOOL_CALL_*` cho mỗi lời gọi MCP;
+- `STEP_*` cho mỗi lần giao việc và handoff;
+- `STATE_DELTA` cho timeline và output.
+
+Chat trả lời chỉ từ output đã có trong cùng `threadId`. 7 test kiểm thứ tự event, kết quả khi áp lần lượt snapshot và các delta, câu hỏi tiếp theo, `RUN_ERROR`, retry và trường hợp client ngắt kết nối. Demo chạy với `--fault-rate 0.05` trên case L3A_MOCK_092: `get_policy` bị retry 1 lần mà lần điều tra vẫn hoàn tất (hoàn 15,80 BRL).
+
+![AG-UI](../../advanced/screenshots/agui-timeline-chat.jpg)

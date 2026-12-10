@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Day 24 · AG-UI · timeline điều tra + chat</title>
+<style>
+  * { box-sizing:border-box; }
+  body { margin:0; font:14px/1.45 system-ui,"Segoe UI",sans-serif; color:#1d2433; background:#eef1f5; display:grid; grid-template-columns:1.35fr 1fr; height:100vh; }
+  section { display:flex; flex-direction:column; min-height:0; }
+  header { padding:12px 16px; background:#fff; border-bottom:1px solid #e4e7ec; display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  header h1 { font-size:15px; margin:0 8px 0 0; }
+  input, select, button { font:inherit; padding:5px 9px; border:1px solid #d0d5dd; border-radius:6px; }
+  button { background:#2e548a; color:#fff; border-color:#2e548a; cursor:pointer; }
+  button:disabled { opacity:.5; }
+  .pill { font-size:12px; padding:2px 8px; border-radius:999px; border:1px solid #d0d5dd; background:#f9fafb; }
+  .pill.running { color:#b54708; border-color:#fedf89; background:#fffaeb; }
+  .pill.done { color:#2f8f5b; border-color:#abefc6; background:#ecfdf3; }
+  .pill.error { color:#b42318; border-color:#fecdca; background:#fef3f2; }
+  #feed { flex:1; overflow:auto; padding:12px 16px; }
+  .ev { background:#fff; border:1px solid #e4e7ec; border-left:4px solid #98a2b3; border-radius:6px; padding:5px 10px; margin-bottom:6px; font-size:13px; }
+  .ev .meta { color:#667085; font-size:11px; font-family:ui-monospace,Consolas,monospace; }
+  .ev.step { border-left-color:#7f56d9; }
+  .ev.tool { border-left-color:#2e548a; }
+  .ev.tool.retry { border-left-color:#b54708; background:#fffaeb; }
+  .ev.tool.fail { border-left-color:#b42318; background:#fef3f2; }
+  .ev.trace { border-left-color:#2f8f5b; }
+  .ev.final { border-left-color:#1d2433; background:#f9fafb; }
+  .ev.err { border-left-color:#b42318; background:#fef3f2; color:#b42318; }
+  .mono { font-family:ui-monospace,Consolas,monospace; font-size:12px; word-break:break-all; }
+  #chat { background:#fff; border-left:1px solid #e4e7ec; }
+  #messages { flex:1; overflow:auto; padding:12px 16px; }
+  .msg { max-width:90%; padding:8px 12px; border-radius:10px; margin:6px 0; white-space:pre-wrap; word-break:break-word; }
+  .msg.user { background:#2e548a; color:#fff; margin-left:auto; }
+  .msg.assistant { background:#f2f4f7; }
+  form { display:flex; gap:8px; padding:12px 16px; border-top:1px solid #e4e7ec; }
+  form input { flex:1; }
+  #state { font-size:12px; color:#667085; }
+</style>
+</head>
+<body>
+<section>
+  <header>
+    <h1>Timeline điều tra</h1>
+    <select id="case"></select>
+    <button id="run">Điều tra</button>
+    <span id="status" class="pill">idle</span>
+    <span id="state"></span>
+  </header>
+  <div id="feed"></div>
+</section>
+<section id="chat">
+  <header><h1>Chat (trả lời từ output đã có)</h1></header>
+  <div id="messages"></div>
+  <form id="ask"><input id="question" placeholder="Hoàn bao nhiêu? Ai chịu trách nhiệm? Bằng chứng nào?" autocomplete="off"><button>Gửi</button></form>
+</section>
+<script>
+(() => {
+  "use strict";
+  const threadId = "thread_" + Math.random().toString(36).slice(2, 12);
+  const messages = [];            // AG-UI message history of this thread
+  let state = {};
+  const toolCalls = new Map();    // toolCallId -> {el, name, args}
+  const texts = new Map();        // messageId -> element
+  const $ = (id) => document.getElementById(id);
+
+  // --- tiny JSON Patch (RFC 6902: add/replace/remove) -------------------------------------
+  function applyPatch(doc, ops) {
+    for (const op of ops) {
+      const parts = op.path.split("/").slice(1).map((p) => p.replace(/~1/g, "/").replace(/~0/g, "~"));
+      if (!parts.length) { doc = op.value; continue; }
+      let parent = doc;
+      for (const p of parts.slice(0, -1)) parent = parent[p];
+      const key = parts[parts.length - 1];
+      if (Array.isArray(parent)) {
+        if (op.op === "add") key === "-" ? parent.push(op.value) : parent.splice(Number(key), 0, op.value);
+        else if (op.op === "replace") parent[Number(key)] = op.value;
+        else if (op.op === "remove") parent.splice(Number(key), 1);
+      } else {
+        if (op.op === "remove") delete parent[key]; else parent[key] = op.value;
+      }
+    }
+    return doc;
+  }
+
+  function card(cls, title, meta) {
+    const d = document.createElement("div");
+    d.className = "ev " + cls;
+    const t = document.createElement("div"); t.textContent = title; d.appendChild(t);
+    if (meta) { const m = document.createElement("div"); m.className = "meta"; m.textContent = meta; d.appendChild(m); }
+    $("feed").appendChild(d); $("feed").scrollTop = $("feed").scrollHeight;
+    return d;
+  }
+  function setStatus(s) { $("status").textContent = s; $("status").className = "pill " + s; }
+  function bubble(role, text) {
+    const d = document.createElement("div"); d.className = "msg " + role; d.textContent = text;
+    $("messages").appendChild(d); $("messages").scrollTop = $("messages").scrollHeight; return d;
+  }
+
+  function onEvent(ev) {
+    switch (ev.type) {
+      case "RUN_STARTED": break;
+      case "STATE_SNAPSHOT": state = ev.snapshot; setStatus(state.status); break;
+      case "STATE_DELTA":
+        state = applyPatch(state, ev.delta);
+        for (const op of ev.delta) {
+          if (op.path === "/timeline/-") {
+            const e = op.value;
+            card("trace", e.event_type + " · " + e.actor + (e.target ? " → " + e.target : ""),
+                 [e.decision_code, e.tool_name, (e.evidence_refs || []).join(" ")].filter(Boolean).join(" · "));
+          } else if (op.path === "/output") {
+            const o = op.value, a = o.assessment, f = o.financial_resolution;
+            card("final", "OUTPUT: " + a.primary_issue + " · " + a.case_status + " · confidence " + a.confidence +
+                 " · hoàn " + Number(f.recommended_refund_brl).toFixed(2) + " BRL",
+                 o.evidence_refs.length + " evidence_ref · " + o.data_conflicts.length + " data_conflicts");
+          } else if (op.path === "/status") setStatus(op.value);
+        }
+        $("state").textContent = "timeline: " + (state.timeline || []).length + " sự kiện";
+        break;
+      case "STEP_STARTED": card("step", "▶ STEP_STARTED " + ev.stepName); break;
+      case "STEP_FINISHED": card("step", "■ STEP_FINISHED " + ev.stepName); break;
+      case "TOOL_CALL_START": toolCalls.set(ev.toolCallId, { name: ev.toolCallName, args: "", el: card("tool", "⚙ " + ev.toolCallName + " …") }); break;
+      case "TOOL_CALL_ARGS": toolCalls.get(ev.toolCallId).args += ev.delta; break;
+      case "TOOL_CALL_END": { const c = toolCalls.get(ev.toolCallId); c.el.lastChild.textContent = "⚙ " + c.name + " " + c.args; break; }
+      case "TOOL_CALL_RESULT": {
+        const c = toolCalls.get(ev.toolCallId), r = JSON.parse(ev.content);
+        const meta = document.createElement("div"); meta.className = "meta";
+        meta.textContent = r.ok ? "→ " + r.evidence_ref + " · " + r.domain + (r.found === false ? " · found=false" : "") + (r.retries ? " · retried ×" + r.retries : "")
+                                : "→ FAILED " + r.error_kind + " after " + (r.attempts || "?") + " attempt(s)";
+        c.el.appendChild(meta);
+        if (!r.ok) c.el.classList.add("fail"); else if (r.retries) c.el.classList.add("retry");
+        break;
+      }
+      case "TEXT_MESSAGE_START": texts.set(ev.messageId, bubble("assistant", "")); break;
+      case "TEXT_MESSAGE_CONTENT": texts.get(ev.messageId).textContent += ev.delta; break;
+      case "TEXT_MESSAGE_END": messages.push({ id: ev.messageId, role: "assistant", content: texts.get(ev.messageId).textContent }); break;
+      case "RUN_FINISHED": break;
+      case "RUN_ERROR": setStatus("error"); card("err", "RUN_ERROR: " + ev.message); break;
+    }
+  }
+
+  async function runAgent(forwardedProps) {
+    $("run").disabled = true;
+    try {
+      const res = await fetch("/agent", {
+        method: "POST", headers: { "content-type": "application/json", accept: "text/event-stream" },
+        body: JSON.stringify({ threadId, runId: "run_" + Date.now(), state, messages, tools: [], context: [], forwardedProps }),
+      });
+      const reader = res.body.getReader(); const decoder = new TextDecoder(); let buf = "";
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buf += decoder.decode(value, { stream: true });
+        let i;
+        while ((i = buf.indexOf("\n\n")) >= 0) {
+          const chunk = buf.slice(0, i); buf = buf.slice(i + 2);
+          const data = chunk.split("\n").filter((l) => l.startsWith("data:")).map((l) => l.slice(5).trim()).join("\n");
+          if (data) onEvent(JSON.parse(data));
+        }
+      }
+    } finally { $("run").disabled = false; }
+  }
+
+  $("run").onclick = () => {
+    $("feed").replaceChildren(); toolCalls.clear();
+    const caseId = $("case").value;
+    messages.push({ id: "u_" + Date.now(), role: "user", content: "Điều tra " + caseId });
+    runAgent({ case_id: caseId });
+  };
+  $("ask").onsubmit = (e) => {
+    e.preventDefault();
+    const q = $("question").value.trim(); if (!q) return;
+    $("question").value = ""; bubble("user", q);
+    messages.push({ id: "u_" + Date.now(), role: "user", content: q });
+    runAgent({});
+  };
+
+  fetch("/cases").then((r) => r.json()).then((ids) => {
+    for (const id of ids) { const o = document.createElement("option"); o.textContent = id; $("case").appendChild(o); }
+    const q = new URLSearchParams(location.search).get("case");
+    if (q) $("case").value = q;
+  });
+})();
+</script>
+</body>
+</html>

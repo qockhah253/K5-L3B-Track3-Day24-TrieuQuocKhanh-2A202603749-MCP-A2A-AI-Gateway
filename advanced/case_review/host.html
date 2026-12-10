@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>case-review · demo MCP Apps host</title>
+<style>
+  * { box-sizing:border-box; }
+  body { margin:0; font:14px/1.4 system-ui,"Segoe UI",sans-serif; color:#1d2433; background:#eef1f5; display:grid; grid-template-columns:230px 1fr 320px; height:100vh; }
+  aside, section { overflow:auto; }
+  aside { background:#fff; border-right:1px solid #e4e7ec; padding:12px; }
+  aside h2, #log h2 { font-size:12px; text-transform:uppercase; color:#667085; margin:4px 0 8px; letter-spacing:.04em; }
+  aside button { display:block; width:100%; text-align:left; border:0; background:none; padding:4px 8px; border-radius:6px; cursor:pointer; font:13px ui-monospace,Consolas,monospace; }
+  aside button:hover { background:#f2f4f7; }
+  aside button.active { background:#2e548a; color:#fff; }
+  aside button.flagged::after { content:" ⚑"; color:#b54708; }
+  #stage { padding:16px; }
+  #frame-wrap { background:#fff; border:1px solid #d0d5dd; border-radius:10px; overflow:hidden; box-shadow:0 1px 3px rgba(16,24,40,.08); }
+  .chrome { padding:8px 12px; border-bottom:1px solid #e4e7ec; font-size:12px; color:#667085; background:#f9fafb; }
+  iframe { width:100%; border:0; display:block; height:600px; }
+  #log { background:#101828; color:#d0d5dd; padding:12px; font:11px/1.45 ui-monospace,Consolas,monospace; }
+  #log h2 { color:#98a2b3; }
+  #log div { border-bottom:1px solid #1d2939; padding:3px 0; white-space:pre-wrap; word-break:break-all; }
+  #log .in { color:#7cd4fd; } #log .out { color:#a6f4c5; }
+</style>
+</head>
+<body>
+<aside><h2>Cases (list_cases)</h2><div id="cases"></div></aside>
+<section id="stage">
+  <div id="frame-wrap">
+    <div class="chrome" id="chrome">Chọn một case ở bên trái → host gọi <code>review_case</code> và mở <code>ui://case-review/review.html</code></div>
+    <iframe id="view" sandbox="allow-scripts" title="MCP App view"></iframe>
+  </div>
+</section>
+<section id="log"><h2>postMessage JSON-RPC (host ⇄ view)</h2></section>
+<script>
+(() => {
+  "use strict";
+  const iframe = document.getElementById("view");
+  const logBox = document.getElementById("log");
+  let uiHtml = null, appTools = new Set(), currentCall = null;
+
+  function log(dir, msg) {
+    const d = document.createElement("div");
+    d.className = dir;
+    const label = msg.method || ("response #" + msg.id);
+    d.textContent = (dir === "in" ? "view→host  " : "host→view  ") + label;
+    logBox.appendChild(d); logBox.scrollTop = logBox.scrollHeight;
+  }
+  function post(msg) { const m = { jsonrpc: "2.0", ...msg }; log("out", m); iframe.contentWindow.postMessage(m, "*"); }
+  async function api(path, body) {
+    const r = await fetch(path, body ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) } : {});
+    return r.json();
+  }
+
+  async function init() {
+    const tools = await api("/api/tools");
+    for (const t of tools) {
+      const vis = (t._meta && t._meta.ui && t._meta.ui.visibility) || ["model", "app"];
+      if (vis.includes("app")) appTools.add(t.name);
+    }
+    const res = await api("/api/resource");
+    if (res.mimeType !== "text/html;profile=mcp-app") throw new Error("unexpected MIME " + res.mimeType);
+    uiHtml = res.text;
+    const list = await api("/api/call", { name: "list_cases", arguments: {} });
+    const flagged = await api("/api/call", { name: "list_flagged", arguments: {} });
+    const flaggedIds = new Set((flagged.structuredContent.flags || []).map((f) => f.case_id));
+    const box = document.getElementById("cases");
+    for (const id of list.structuredContent.case_ids) {
+      const b = document.createElement("button");
+      b.textContent = id; b.dataset.caseId = id;
+      if (flaggedIds.has(id)) b.classList.add("flagged");
+      b.onclick = () => openCase(id);
+      box.appendChild(b);
+    }
+    const first = new URLSearchParams(location.search).get("case");
+    if (first) openCase(first);
+  }
+
+  async function openCase(caseId) {
+    document.querySelectorAll("aside button").forEach((b) => b.classList.toggle("active", b.dataset.caseId === caseId));
+    document.getElementById("chrome").textContent = "tools/call review_case {case_id: \"" + caseId + "\"} · " + "ui://case-review/review.html";
+    currentCall = { args: { case_id: caseId }, result: await api("/api/call", { name: "review_case", arguments: { case_id: caseId } }) };
+    iframe.srcdoc = uiHtml;   // fresh view per tool call
+  }
+
+  window.addEventListener("message", async (event) => {
+    if (event.source !== iframe.contentWindow) return;
+    const msg = event.data;
+    if (!msg || msg.jsonrpc !== "2.0") return;
+    log("in", msg);
+    if (msg.method === "ui/initialize") {
+      post({ id: msg.id, result: {
+        protocolVersion: "2026-01-26",
+        hostInfo: { name: "case-review-demo-host", version: "1.0.0" },
+        hostCapabilities: { serverTools: {} },
+        hostContext: { theme: "light", displayMode: "inline" },
+      } });
+    } else if (msg.method === "ui/notifications/initialized") {
+      if (!currentCall) return;
+      post({ method: "ui/notifications/tool-input", params: { arguments: currentCall.args } });
+      post({ method: "ui/notifications/tool-result", params: currentCall.result });
+    } else if (msg.method === "tools/call") {
+      const name = msg.params && msg.params.name;
+      if (!appTools.has(name)) { post({ id: msg.id, error: { code: -32601, message: "tool not available to the app: " + name } }); return; }
+      const result = await api("/api/call", { name, arguments: msg.params.arguments || {} });
+      post({ id: msg.id, result });
+      if (name === "flag_case" && !result.isError) {
+        const b = document.querySelector('aside button[data-case-id="' + msg.params.arguments.case_id + '"]');
+        if (b) b.classList.add("flagged");
+      }
+    } else if (msg.method === "ui/notifications/size-changed") {
+      const h = msg.params && msg.params.height;
+      if (h) iframe.style.height = Math.min(Math.max(h, 200), 4000) + "px";
+    } else if (msg.id != null && msg.method) {
+      post({ id: msg.id, error: { code: -32601, message: "method not supported: " + msg.method } });
+    }
+  });
+
+  init().catch((e) => { document.getElementById("chrome").textContent = "Lỗi: " + e.message; });
+})();
+</script>
+</body>
+</html>
